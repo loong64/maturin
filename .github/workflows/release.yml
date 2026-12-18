@@ -86,21 +86,30 @@ jobs:
         CARGO_HOME: /root/.cargo
         CARGO_PROFILE_RELEASE_LTO: "${{ matrix.platform.lto || 'fat' }}"
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6
         with:
           repository: PyO3/maturin
           ref: ${{ env.version }}
       - run: rustup target add --toolchain stable ${{ matrix.platform.target }}
+        if: ${{ !contains(fromJson('["s390x-unknown-linux-gnu"]'), matrix.platform.target) }}
+      - uses: dtolnay/rust-toolchain@efa25f7f19611383d5b0ccf2d1c8914531636bf9 # stable
+        if: contains(fromJson('["s390x-unknown-linux-gnu"]'), matrix.platform.target)
+        with:
+          toolchain: stable
+          targets: ${{ matrix.platform.target }}
       - name: Install uv
         uses: astral-sh/setup-uv@eac588ad8def6316056a12d4907a9d4d84ff7a3b # v7
         with:
           # No need to take cache size for maturin in the release pipeline
           enable-cache: "false"
       - name: Install patchelf
+        if: contains(fromJson('["loongarch64-unknown-linux-musl", "riscv64gc-unknown-linux-musl"]'), matrix.platform.target)
         run: |
           pip install patchelf
       - name: Build wheel
         env:
+          # Make psm compile, see https://github.com/rust-lang/stacker/issues/79
+          CFLAGS_s390x_unknown_linux_gnu: "-march=z10"
           RUSTFLAGS: ${{ matrix.platform.rustflags || '' }}
         run: |
           uvx maturin build --release -b bin -o dist \
